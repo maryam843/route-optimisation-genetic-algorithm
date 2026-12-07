@@ -1,4 +1,4 @@
-# Route optimisation with a genetic algorithm
+# Route Optimisation: Genetic Algorithm vs 2-opt and OR-Tools
 
 [![CI](https://github.com/maryam843/route-optimisation-genetic-algorithm/actions/workflows/ci.yml/badge.svg)](https://github.com/maryam843/route-optimisation-genetic-algorithm/actions/workflows/ci.yml)
 
