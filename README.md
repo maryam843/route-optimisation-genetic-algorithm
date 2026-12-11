@@ -10,8 +10,6 @@ A delivery van has to visit every stop once and return to the depot by the short
 - **The parallel version is correct and faster:** the same routes as the serial run, and 3.45 times faster with 4 MPI processes on one 4-core machine (3.55 times faster on 32 stops).
 - **Every number in this README is checked by CI** against the result files in `results/`.
 
-![Best tour length per generation on the 100-stop map for the single GA and 1, 2 and 4 MPI islands, levelling off far above the nearest neighbour + 2-opt result of 434](figures/convergence_100.png)
-
 **Tools:** Python, NumPy, multiprocessing, mpi4py, Open MPI, Google OR-Tools, Matplotlib, pytest, Hypothesis, Ruff, GitHub Actions
 
 ## Data
@@ -212,6 +210,19 @@ python scripts/run_experiments.py
 python scripts/reconcile_runs.py
 python scripts/make_figures.py
 python scripts/record_quality.py
+```
+
+## Repo structure
+
+```text
+data/        the two distance tables and their notes
+docs/        DECISIONS.md: design choices and the reason for each
+figures/     PNG figures made by scripts/make_figures.py
+results/     result JSON files and tables.md
+scripts/     experiments, tables, figures, README claims check, PII scan
+src/route_ga/  package: data, route cost, baselines, GA, MPI islands, OR-Tools reference, CLI
+tests/       pytest suite, including regression tests for the fixed bugs
+.github/workflows/ci.yml
 ```
 
 ## Licence and credits
