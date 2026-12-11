@@ -1,15 +1,14 @@
-# Route Optimisation: Genetic Algorithm vs 2-opt and OR-Tools
+# Route Optimisation: Genetic Algorithm vs Standard Route Solvers
 
 [![CI](https://github.com/maryam843/route-optimisation-genetic-algorithm/actions/workflows/ci.yml/badge.svg)](https://github.com/maryam843/route-optimisation-genetic-algorithm/actions/workflows/ci.yml)
 
-Plans the shortest round trip for one delivery van through 32 or 100 stops, where some pairs of stops have no road, and compares a genetic algorithm (GA), its MPI island version, simple baselines and the Google OR-Tools reference solver.
+A delivery van has to visit every stop once and return to the depot by the shortest route. This project tests whether a genetic algorithm (GA), including a parallel MPI version, plans that route better than simple route heuristics and Google's OR-Tools solver, on maps of 32 and 100 stops where some pairs of stops have no road.
 
 ## Key results
 
-- **The GA does not beat the baselines.** On the 100-stop map the GA averaged 1,061 over 5 seeds (553 after a 2-opt polish, 528 for 4 MPI islands + 2-opt). Nearest neighbour + 2-opt found 434 in well under a second, and the OR-Tools reference found 338 (best of 5 repeats with a 30 s limit, not proven optimal).
-- **Same order on the 32-stop map:** GA 520, GA + 2-opt polish 398, nearest neighbour + 2-opt 364, OR-Tools reference 308.
-- **The MPI island model is correct and faster:** identical routes to the serial run on 5 of 5 seeds, and 3.45 times faster with 4 MPI processes on one 4-core machine (100 stops; 3.55 times faster on 32 stops).
-- **94 tests pass** with 92.4 % coverage, and CI checks every table and number in this README against `results/`.
+- **The GA loses to simpler methods.** On the 100-stop map the GA averaged 1,061 (553 after a 2-opt polish, 528 for 4 MPI islands + 2-opt). Nearest neighbour + 2-opt found 434 in under a second, and OR-Tools found 338 (not proven optimal).
+- **The parallel version is correct and faster:** the same routes as the serial run, and 3.45 times faster with 4 MPI processes on one 4-core machine (3.55 times faster on 32 stops).
+- **Every number in this README is checked by CI** against the result files in `results/`.
 
 ![Best tour length per generation on the 100-stop map for the single GA and 1, 2 and 4 MPI islands, levelling off far above the nearest neighbour + 2-opt result of 434](figures/convergence_100.png)
 
@@ -17,27 +16,17 @@ Plans the shortest round trip for one delivery van through 32 or 100 stops, wher
 
 ## Data
 
-Two symmetric distance tables, supplied with the original exercise and credited in [`data/README.md`](data/README.md):
-
-| File | Stops | Matrix | Missing roads (cells equal to 100000) |
-|---|---:|---:|---:|
-| `data/city_distances.csv` | 32 | 32 x 32 | 192 |
-| `data/city_distances_extended.csv` | 100 | 100 x 100 | 1,900 |
-
-- Stop 0 is the depot. Real distances are whole numbers from 1 to 99; 100000 means there is no road.
-- The real-world origin is unknown and no licence is stated. The numbers have no units and are not coordinates, so tour lengths are plain distance units.
-- Both files are small, so they are kept in the repo byte for byte and also ship inside the package as `route_ga.maps`. Nothing needs to be downloaded.
+- Two distance tables supplied with the original exercise, with 32 and 100 stops (credited in [`data/README.md`](data/README.md)). Stop 0 is the depot.
+- A value of 100000 means there is no road between two stops. The distances have no units and their real-world origin is unknown.
+- Both files are small and ship inside the package, so nothing needs to be downloaded.
 
 ## Approach
 
-1. **Problem:** the van leaves the depot, visits every other stop once and returns (a travelling salesman problem). A tour costs its length plus 100,000 for each missing road used, so a tour with fewer missing roads always wins.
-2. **Baselines:** nearest neighbour, nearest neighbour + 2-opt, and brute force on 100 random 8-stop maps where the exact optimum is known, to check every method against a true answer.
-3. **Reference:** OR-Tools routing (guided local search) with a 30 s time limit and 5 repeats per map. It is the strongest result here but not a proven optimum.
-4. **GA:** 200 random tours, tournament selection of 3, order crossover, swap mutation (rate 0.3), the 2 best tours kept each generation, and a restart after 150 generations without improvement; 1,000 generations on 32 stops and 2,000 on 100. An optional 2-opt polish runs on the final tour.
-5. **Fixes to the starting code:** the order crossover and swap mutation follow versions supplied with the original exercise. The earlier version kept the longest routes, crashed with a PicklingError in its process pool, never penalised missing roads (it checked for 10000, the data uses 100000) and left the tour open. Each fix has a regression test in `tests/test_regressions.py`.
-6. **MPI islands:** each MPI process runs its own population. Every 25 generations it sends its 2 best tours to the next island in a ring, replacing that island's 2 worst. A serial twin runs the same islands in one process, and with the same seed both must give the same tour, which is how the MPI code is tested.
-7. **Parallel scoring check:** a 4-process pool versus vectorised NumPy for scoring a population. NumPy in one process was faster at every size, and scoring was 5.9 ms of a 394.6 ms generation at 10,000 tours, so the parallel effort went into whole islands instead.
-8. **Reproducibility:** seeds 0 to 4 for every result, separate seeds (100, 101, 102) for tuning, and each `results/*.json` stores its settings, machine, package versions and the git commit of `src/`.
+1. **Problem:** a round trip through every stop, where using a missing road adds a large penalty, so a route with fewer missing roads always wins.
+2. **Baselines and reference:** nearest neighbour, nearest neighbour + 2-opt, brute force on small 8-stop maps with a known best route, and OR-Tools with a time limit.
+3. **GA:** tournament selection, order crossover, swap mutation, elitism and restarts, with an optional 2-opt polish on the final route.
+4. **Fixed the starting code:** the earlier version kept the longest routes, crashed in its process pool, never penalised missing roads and left the route open. Each fix has a regression test.
+5. **MPI islands:** each process runs its own population and passes its best routes to the next island. A serial twin with the same seed must give the same route, which is how the MPI code is tested.
 
 ## Results
 
@@ -58,6 +47,8 @@ Two symmetric distance tables, supplied with the original exercise and credited 
 <!-- END:map100 -->
 
 The tables are generated by `scripts/results_tables.py` from `results/*.json` (also in [`results/tables.md`](results/tables.md)), and `scripts/check_readme_claims.py` fails CI if any of them differs.
+
+The 32-stop map shows the same order: GA 520, GA + 2-opt polish 398, 4 MPI islands + 2-opt 383, nearest neighbour + 2-opt 364 and OR-Tools 308. On 100 small 8-stop maps with a known best route, nearest neighbour found it 12 of 100 times, nearest neighbour + 2-opt 68 of 100 and the GA 62 of 100.
 
 <details>
 <summary>All other result tables (32-stop map, 8-stop check, MPI scaling, work per run, parallel scoring, short runs, tuning)</summary>
@@ -172,10 +163,9 @@ Tuning grid on the 32-stop map (3 tuning seeds, 500 generations):
 
 ## Limitations
 
-- The GA uses order crossover and swap mutation, which move stops without looking at distances, so it loses to 2-opt and OR-Tools. It would need distance-aware operators or local search inside the loop to compete.
-- One van with fixed distances: no capacities, time windows or traffic. The tables have no units and an unknown origin, so the lengths cannot be turned into real distances or cost.
-- MPI ran on one 4-core machine only, so nothing shows multi-node scaling. Each island has a full population, so better tours with more islands come mostly from more total work, not from migration.
-- OR-Tools stops at a time limit and gives no optimality proof, so its tour can depend on machine speed. The GA settings were tuned on the 32-stop map (other seeds), so the 32-stop GA numbers may be slightly optimistic.
+- The GA's crossover and mutation move stops without looking at distances, so it loses to 2-opt and OR-Tools. It would need distance-aware steps to compete.
+- One van with fixed distances: no capacities, time windows or traffic, and the lengths cannot be turned into real distances or cost.
+- MPI ran on one 4-core machine only, so there is no multi-node test, and OR-Tools stops at a time limit with no proof that its route is the shortest.
 
 ## How to run
 
@@ -222,19 +212,6 @@ python scripts/run_experiments.py
 python scripts/reconcile_runs.py
 python scripts/make_figures.py
 python scripts/record_quality.py
-```
-
-## Repo structure
-
-```text
-data/        the two distance tables and their notes
-docs/        DECISIONS.md: design choices and the reason for each
-figures/     PNG figures made by scripts/make_figures.py
-results/     result JSON files and tables.md
-scripts/     experiments, tables, figures, README claims check, PII scan
-src/route_ga/  package: data, route cost, baselines, GA, MPI islands, OR-Tools reference, CLI
-tests/       pytest suite, including regression tests for the fixed bugs
-.github/workflows/ci.yml
 ```
 
 ## Licence and credits
